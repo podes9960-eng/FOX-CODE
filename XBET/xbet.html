@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plane Explosion Counter</title>
+<style>
+  body {
+    background-color: #0d0d0d;
+    color: #fff;
+    font-family: 'Cairo', sans-serif;
+    text-align: center;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* دائرة بحد متدرج RGB */
+  .circle {
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 3em;
+    font-weight: bold;
+    color: #fff;
+    position: relative;
+    background: #0d0d0d;
+    z-index: 0;
+  }
+
+  .circle::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    padding: 4px;
+    background: linear-gradient(90deg, red, orange, yellow, lime, cyan, blue, magenta, red);
+    background-size: 600%;
+    animation: borderMove 4s linear infinite;
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+            mask-composite: exclude;
+    z-index: -1;
+  }
+
+  @keyframes borderMove {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
+  button {
+    background: #00ff66;
+    color: #0d0d0d;
+    border: none;
+    padding: 15px 40px;
+    border-radius: 10px;
+    font-size: 1.2em;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    margin-top: 30px;
+  }
+
+  button:hover {
+    background: #00cc55;
+    transform: scale(1.05);
+  }
+
+  button:disabled {
+    background: #333;
+    color: #777;
+    cursor: not-allowed;
+  }
+
+  .highlight {
+    color: #ffcc00;
+    text-shadow: 0 0 20px #ffcc00;
+  }
+
+  .bigwin {
+    color: #ff0000;
+    text-shadow: 0 0 25px #ff0000;
+    transform: scale(1.2);
+  }
+
+  svg {
+    width: 100%;
+    height: 200px;
+    overflow: visible;
+  }
+
+  .explosion {
+    animation: explode 1s forwards;
+  }
+
+  @keyframes explode {
+    0% { transform: scale(1) rotate(0deg); opacity:1; }
+    50% { transform: scale(2) rotate(180deg); opacity:0.7; }
+    100% { transform: scale(0) rotate(360deg); opacity:0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="circle" id="profit">X1.00</div>
+
+<svg viewBox="0 0 800 200">
+  <path id="flightPath" d="M50,150 C200,50 600,50 750,150" stroke="gray" stroke-width="2" fill="none"/>
+  <g id="plane" fill="#ff6600">
+    <polygon points="0,0 30,10 0,20 5,10"/>
+    <rect x="0" y="8" width="30" height="4"/>
+    <polygon points="30,5 40,10 30,15"/>
+  </g>
+</svg>
+
+<button id="startBtn">🚀 ابدأ الرحلة</button>
+
+<script>
+let profit = 1.00;
+const increase = 0.05;
+let round = 1;
+let running = false;
+
+// 🔧 توليد أرقام صغيرة بين 1.00 و2.00
+function generateStops(from = 1.00, to = 2.00, step = 0.01) {
+  const arr = [];
+  for (let v = from; v <= to + 1e-9; v += step) arr.push(parseFloat(v.toFixed(2)));
+  return arr;
+}
+
+const smallStops = generateStops(1.00, 2.00, 0.01);
+const bigStops = [4.8,5.1,5.5,6.2,6.9,7.3,8.0,9.34,9.46,10.5,11.2,12.8,15.4,18.9];
+const bigRounds = [12,17,18,22,40];
+
+let usedSmallStops = [];
+let usedBigStops = [];
+
+const plane = document.getElementById('plane');
+const path = document.getElementById('flightPath');
+const pathLength = path.getTotalLength();
+let planeAnimation;
+
+function getRandomStop() {
+  // فرصة 1% يظهر 1.01
+  if(Math.random() < 0.01) return 1.01;
+
+  if(bigRounds.includes(round)) {
+    let available = bigStops.filter(n => !usedBigStops.includes(n));
+    if(available.length === 0) usedBigStops = [];
+    available = bigStops.filter(n => !usedBigStops.includes(n));
+    const stop = available[Math.floor(Math.random()*available.length)];
+    usedBigStops.push(stop);
+    return stop;
+  } else {
+    let available = smallStops.filter(n => !usedSmallStops.includes(n));
+    if(available.length === 0) usedSmallStops = [];
+    available = smallStops.filter(n => !usedSmallStops.includes(n));
+    const stop = available[Math.floor(Math.random()*available.length)];
+    usedSmallStops.push(stop);
+    return stop;
+  }
+}
+
+function animatePlane(duration = 8000) {
+  const startTime = performance.now();
+  function step(currentTime) {
+    const elapsed = currentTime - startTime;
+    let progress = elapsed / duration;
+    if (progress > 1) progress = 1;
+
+    const point = path.getPointAtLength(progress * pathLength);
+    plane.setAttribute("transform", `translate(${point.x-20},${point.y-10})`);
+
+    if (progress < 1 && running) {
+      planeAnimation = requestAnimationFrame(step);
+    }
+  }
+  planeAnimation = requestAnimationFrame(step);
+}
+
+function explodePlane() {
+  plane.classList.add("explosion");
+}
+
+function runCycle() {
+  running = true;
+  profit = 1.00;
+  document.getElementById("profit").textContent = "X" + profit.toFixed(2);
+
+  const stopValue = getRandomStop();
+  const display = document.getElementById("profit");
+  const startBtn = document.getElementById("startBtn");
+  startBtn.disabled = true;
+
+  animatePlane(8000);
+
+  const interval = setInterval(() => {
+    if (!running) return;
+
+    profit += increase;
+    display.textContent = "X" + profit.toFixed(2);
+
+    if (profit >= stopValue) {
+      running = false;
+      clearInterval(interval);
+
+      if (bigRounds.includes(round)) display.classList.add("bigwin");
+      else display.classList.add("highlight");
+
+      cancelAnimationFrame(planeAnimation);
+      explodePlane();
+
+      setTimeout(() => {
+        display.classList.remove("highlight","bigwin");
+        plane.classList.remove("explosion");
+        plane.setAttribute("transform","translate(0,0)");
+        round++;
+        if (round>40) round=1;
+        startBtn.disabled = false;
+      }, 7000); // مدة الوقوف 7 ثواني
+    }
+  }, 50);
+}
+
+document.getElementById("startBtn").addEventListener("click", runCycle);
+</script>
+
+</body>
+</html>
